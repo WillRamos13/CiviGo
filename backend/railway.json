@@ -6,7 +6,7 @@
   },
   "deploy": {
     "startCommand": "npm start",
-    "preDeployCommand": ["npm run db:migrate", "npm run db:seed"],
+    "preDeployCommand": ["npm run db:migrate && npm run db:seed"],
     "healthcheckPath": "/api/ready"
   }
 }

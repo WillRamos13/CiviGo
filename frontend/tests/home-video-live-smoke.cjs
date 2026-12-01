@@ -61,7 +61,8 @@ async function createWindow(width, height, name, options = {}) {
   await window.webContents.debugger.sendCommand('Page.enable');
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features:[{ name:'prefers-reduced-motion', value: options.reducedMotion ? 'reduce' : 'no-preference' }] });
   if (options.rejectAutoplay) {
-    await window.webContents.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {source:`const originalHomePlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.closest?.('[data-home-video]')&&!window.__homeAutoplayRejected){window.__homeAutoplayRejected=true;this.autoplay=false;this.addEventListener('playing',()=>this.pause(),{once:true});this.pause();return Promise.reject(new DOMException('Autoplay rejected by local fixture','NotAllowedError'));}return originalHomePlay.call(this);};`});
+    // Reject the automatic request. A later button press is a new, user-initiated request.
+    await window.webContents.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {source:`const originalHomePlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.closest?.('[data-home-video]')&&!window.__homeAutoplayRejected){window.__homeAutoplayRejected=true;this.autoplay=false;this.pause();return Promise.reject(new DOMException('Autoplay rejected by local fixture','NotAllowedError'));}return originalHomePlay.call(this);};`});
   }
   // A fixed CSS viewport avoids Windows fractional display scaling adding two
   // pixels to Electron's mobile emulation surface.
@@ -89,7 +90,7 @@ async function inspectLayout(window, width, name) {
       media:{x:media.x,y:media.y,width:media.width,height:media.height},
       control:control?{x:control.x,y:control.y,width:control.width,height:control.height,right:control.right,bottom:control.bottom}:null,
       content:{right:content.right,bottom:content.bottom},fit:getComputedStyle(video).objectFit,
-      heading:document.querySelector('h1').textContent,oldCards:document.querySelectorAll('.hero-visual-card').length};
+      heroLeadsToMap:document.querySelector('#inicio [data-home-action="hero_map"]')?.getAttribute('href')==='/mapa',oldCards:document.querySelectorAll('.hero-visual-card').length};
   })()`);
   assert.equal(layout.width, width, JSON.stringify(layout));
   assert.ok(layout.documentWidth <= width, `${name}: no horizontal overflow`);
@@ -99,7 +100,7 @@ async function inspectLayout(window, width, name) {
   assert.equal(layout.fit, 'cover');
   assert.ok(Math.abs(layout.media.width - layout.frame.width) < 3 && Math.abs(layout.media.height - layout.frame.height) < 3);
   assert.equal(layout.oldCards, 0);
-  assert.ok(layout.heading.includes('Tu ciudad.'));
+  assert.ok(layout.heroLeadsToMap, 'The hero links to the incident map');
   assert.ok(layout.content.bottom <= layout.frame.y + 1, `${name}: video follows the cinematic content`);
   assert.ok(layout.control.width >= 44 && layout.control.height >= 44, `${name}: touch target stays accessible`);
   assert.ok(layout.control.right <= layout.frame.right && layout.control.bottom <= layout.frame.bottom, `${name}: playback control stays inside the frame`);
