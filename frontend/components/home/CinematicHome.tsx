@@ -2,92 +2,162 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDown, ArrowRight, ArrowUpRight, Bike, Car, ChevronRight, Compass, Footprints, Gift, MapPin, Play, Route, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown, ArrowRight, ArrowUpRight, Box, ChevronDown, Compass,
+  Flag, Gift, Map, MapPin, Play, Route, Users,
+} from 'lucide-react';
 import HomeVideo from '@/components/HomeVideo';
+import { CITY_LANDMARKS } from '@/lib/city-scene';
 import CinematicCity from './CinematicCity';
 import styles from './CinematicHome.module.css';
 
-const steps = [
-  { title: 'Mira lo que pasa.', hint: 'Un mapa para entender tu entorno.', label: '01 / EXPLORA', heading: 'Antes de salir, mira tu ciudad.', text: 'Consulta los incidentes disponibles, abre sus detalles y filtra lo que quieres ver. Tú decides con qué información moverte.', action: 'Explorar el mapa', href: '/mapa', Icon: Compass },
-  { title: 'Encuentra tu camino.', hint: 'A pie, en bicicleta o en auto.', label: '02 / ELIGE', heading: 'Un destino. Tu forma de llegar.', text: 'Busca un lugar, elige cómo te mueves y compara el tiempo, la distancia y el riesgo registrado de los recorridos disponibles.', action: 'Buscar un recorrido', href: '/mapa', Icon: Route },
-  { title: 'Haz que se sepa.', hint: 'Lo que ves puede ayudar a alguien.', label: '03 / COMPARTE', heading: 'La ciudad también se cuenta contigo.', text: 'Describe qué ocurrió, confirma el lugar y adjunta tus pruebas. Consulta después el estado de tu aporte desde Mis reportes.', action: 'Reportar un incidente', href: '/reportar', Icon: Users },
-] as const;
-const transport = [
-  { name: 'A pie', Icon: Footprints, text: 'Para las vueltas del día a día. Encuentra tu destino y compara los caminos a pie.' },
-  { name: 'Bicicleta', Icon: Bike, text: 'La ciudad a tu ritmo. Elige bicicleta y consulta las alternativas disponibles para pedalear.' },
-  { name: 'Auto', Icon: Car, text: 'Más contexto al volante. Revisa la duración estimada y la información del recorrido antes de salir.' },
-] as const;
+const shortcuts = [
+  { href: '#recorridos', title: 'Preparar una ruta', hint: 'A pie, en bicicleta o en auto', icon: Route },
+  { href: '/reportar', title: 'Reportar un incidente', hint: 'Comparte qué pasó y dónde', icon: Flag },
+  { href: '/ranking', title: 'Ver la comunidad', hint: 'Conoce los aportes de Ica', icon: Users },
+];
 
 function DeferredFilm() {
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    const node = host.current;
-    if (!node || !('IntersectionObserver' in window)) return;
+    if (!host.current || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setReady(true); observer.disconnect(); }
+      if (entries.some(entry => entry.isIntersecting)) {
+        setReady(true);
+        observer.disconnect();
+      }
     }, { rootMargin: '120px' });
-    observer.observe(node);
+    observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
-  return <div ref={host} className={styles.filmFrame}>
-    {ready ? <HomeVideo /> : <button type="button" className={styles.filmPlaceholder} onClick={() => setReady(true)} aria-label="Reproducir presentación de CiviGo">
-      <Image src="/civigo-spot-poster.jpg" alt="Presentación de CiviGo" fill sizes="(max-width: 700px) 100vw, 75vw" />
-      <span><Play size={18} aria-hidden /> Reproducir presentación</span>
-    </button>}
-  </div>;
+
+  return (
+    <div ref={host} className={styles.filmFrame}>
+      {ready ? <HomeVideo /> : (
+        <button className={styles.filmPlaceholder} type="button" onClick={() => setReady(true)}>
+          <Image src="/civigo-spot-poster.jpg" alt="" fill sizes="(max-width: 800px) 100vw, 58vw" />
+          <span><Play size={18} aria-hidden /> Reproducir presentación</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RoutePicker() {
+  return (
+    <form action="/mapa" method="get" className={styles.routePicker}>
+      <label htmlFor="home-destination">Destino en Ica</label>
+      <div className={styles.selectField}>
+        <MapPin size={19} aria-hidden />
+        <select id="home-destination" name="lugar" defaultValue="plaza">
+          {CITY_LANDMARKS.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+        </select>
+        <ChevronDown size={17} aria-hidden />
+      </div>
+      <input type="hidden" name="recorrido" value="1" />
+      <button className={styles.primary} type="submit">Preparar recorrido <ArrowRight size={17} aria-hidden /></button>
+    </form>
+  );
 }
 
 export default function CinematicHome() {
-  const [step, setStep] = useState(0);
-  const [mode, setMode] = useState(0);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const active = steps[step];
-  const StepIcon = active.Icon;
-  const changeStep = (event: KeyboardEvent, index: number) => {
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? steps.length - 1 :
-      event.key === 'ArrowDown' || event.key === 'ArrowRight' ? (index + 1) % steps.length :
-        event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? (index + steps.length - 1) % steps.length : null;
-    if (next === null) return;
-    event.preventDefault(); setStep(next); tabs.current[next]?.focus();
-  };
-  return <div className={styles.landing}>
-    <section id="inicio" className={styles.masthead} aria-labelledby="home-title">
-      <div className={styles.mastheadCopy}><div><h1 id="home-title">Civi<span>Go</span></h1><p className={styles.slogan}>Tu ciudad más segura</p></div><div className={styles.actions}><Link href="/mapa" className={styles.primary} data-home-action="hero_map">Explorar mapa <ArrowUpRight size={19} aria-hidden /></Link><a href="#experiencia" className={styles.textLink}>Ver cómo funciona <ArrowDown size={16} aria-hidden /></a></div></div>
-      <CinematicCity />
-    </section>
-    <section id="experiencia" className={styles.experience} aria-labelledby="experience-title">
-      <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>MENOS SUPOSICIONES. MÁS CONTEXTO.</span><h2 id="experience-title">La información también<br />te ayuda a <em>llegar.</em></h2></div><p>Del primer vistazo al siguiente paso.<br />Así se vive CiviGo.</p></div>
-      <div className={styles.experienceLayout}>
-        <div className={styles.stepList} role="tablist" aria-label="Cómo funciona CiviGo" aria-orientation="vertical">
-          {steps.map((item, index) => <button type="button" key={item.title} role="tab" id={`home-step-${index}`} aria-controls="home-step-panel" aria-selected={step === index} tabIndex={step === index ? 0 : -1} ref={node => { tabs.current[index] = node; }} onClick={() => setStep(index)} onKeyDown={event => changeStep(event, index)}><span className={styles.stepNumber}>0{index + 1}</span><span className={styles.stepText}><strong>{item.title}</strong><small>{item.hint}</small></span><ArrowUpRight size={19} aria-hidden /></button>)}
-          <Link className={styles.understatedLink} href="/registro">Tu ciudad empieza contigo. Crear cuenta <ArrowRight size={15} aria-hidden /></Link>
+  return (
+    <div className={styles.landing}>
+      <section id="inicio" className={styles.hero} aria-labelledby="home-title">
+        <div className={styles.heroPhoto}>
+          <Image src="/home/ica-huacachina.webp" alt="La laguna de Huacachina entre las dunas de Ica" fill sizes="(max-width: 850px) 100vw, 68vw" preload unoptimized />
         </div>
-        <div className={styles.preview} id="home-step-panel" role="tabpanel" aria-labelledby={`home-step-${step}`} tabIndex={0} data-home-step={step}>
-          <Image src="/home/ica-streets.svg" alt="Calles del centro de Ica y ubicación de la Plaza de Armas, Luren y la UTP" fill sizes="(max-width: 700px) 100vw, 55vw" unoptimized className={styles.streetMap} />
-          <span className={styles.previewLabel}><span className={styles.statusDot} /> ICA / VISTA GUIADA</span>
-          <span className={styles.mapCompass} aria-hidden>N<Compass size={23} /></span>
-          <div className={styles.previewCard}><span className={styles.previewIcon}><StepIcon size={22} aria-hidden /></span><small>{active.label}</small><h3>{active.heading}</h3><p>{active.text}</p><Link href={active.href} className={styles.previewAction}>{active.action} <ArrowUpRight size={17} aria-hidden /></Link></div>
-          <small className={styles.previewNote}>Vista de presentación. Consulta los reportes actuales en el mapa.</small>
+        <div className={styles.heroCopy}>
+          <span className={styles.locality}><MapPin size={16} aria-hidden /> Provincia de Ica, Perú</span>
+          <h1 id="home-title">Ica, antes<br /><em>de salir.</em></h1>
+          <p>Consulta los reportes de tu zona y compara caminos para llegar a tu destino.</p>
+          <div className={styles.heroActions}>
+            <Link className={styles.primary} href="/mapa" data-home-action="hero_map"><Map size={18} aria-hidden /> Explorar el mapa</Link>
+            <a className={styles.heroLink} href="#nuestra-ciudad"><Box size={17} aria-hidden /> Ver Ica en 3D</a>
+          </div>
         </div>
-      </div>
-    </section>
-    <section className={styles.mobility} aria-labelledby="mobility-title">
-      <div className={styles.mobilityIntro}><span className={styles.eyebrow}>TU RITMO. TU RECORRIDO.</span><h2 id="mobility-title">Una ciudad.<br /><em>Tres maneras de ir.</em></h2><p>Al trabajo, a clases o de vuelta a casa.<br />Elige cómo quieres moverte.</p></div>
-      <div className={styles.mobilityContent}><div className={styles.transport} role="group" aria-label="Formas de recorrer Ica">{transport.map(({ name, Icon }, index) => <button type="button" key={name} aria-pressed={mode === index} onClick={() => setMode(index)}><Icon size={28} strokeWidth={1.5} aria-hidden /><span>{name}</span>{mode === index && <span className={styles.selectedDot} aria-hidden />}</button>)}</div><p className={styles.transportText} aria-live="polite">{transport[mode].text}</p><Link href="/mapa" className={styles.mobilityLink}>Elegir mi destino <ArrowRight size={18} aria-hidden /></Link></div>
-    </section>
-    <section className={styles.film} aria-label="Conoce CiviGo"><div className={styles.filmHeading}><span className={styles.eyebrow}><Play size={13} aria-hidden /> CIVIGO EN 30 SEGUNDOS</span><h2>Esto es <em>moverse con contexto.</em></h2></div><DeferredFilm /></section>
-    <section id="nuestra-ciudad" className={styles.community} aria-labelledby="community-title">
-      <div className={styles.communityPhoto}><Image src="/home/ica-plaza.webp" alt="La Plaza de Armas de Ica, sus árboles, la fuente y la vida de la ciudad" fill sizes="(max-width: 700px) 100vw, 45vw" /><span><MapPin size={14} aria-hidden /> PLAZA DE ARMAS · ICA</span></div>
-      <div className={styles.communityCopy}><span className={styles.eyebrow}>LO MEJOR DE ICA ES SU GENTE.</span><h2 id="community-title">El mapa lo vemos todos.<br /><em>La comunidad<br />la hacemos juntos.</em></h2><p>Un reporte bien ubicado. Un detalle que faltaba. Una confirmación a tiempo. Los pequeños aportes también cambian cómo conocemos nuestra ciudad.</p><Link href="/ranking" className={styles.textLink}>Conocer a la comunidad <ArrowUpRight size={17} aria-hidden /></Link><div className={styles.rewardNote}><span><Gift size={23} aria-hidden /></span><p><strong>Participar también tiene recompensas.</strong><br />Conoce los puntos y los canjes disponibles.</p><Link href="/recompensas" aria-label="Ver las recompensas de CiviGo"><ArrowUpRight size={21} aria-hidden /></Link></div></div>
-    </section>
-    <section className={styles.questions} aria-labelledby="questions-title"><div><span className={styles.eyebrow}>ANTES DE EMPEZAR</span><h2 id="questions-title">Las cosas claras.</h2></div><div className={styles.questionList}>
-      <details><summary>¿Qué puedo consultar en el mapa?<ChevronRight size={17} aria-hidden /></summary><p>Incidentes disponibles, detalles de lugares y alternativas para tus recorridos. Los filtros te permiten elegir tipos de incidente y años.</p></details>
-      <details><summary>¿Necesito una cuenta para reportar?<ChevronRight size={17} aria-hidden /></summary><p>Sí. Inicia sesión y verifica tu correo para enviar tus aportes. Desde Mis reportes puedes consultar su evaluación y aportar más información.</p></details>
-      <details><summary>¿La ruta con menor riesgo garantiza seguridad?<ChevronRight size={17} aria-hidden /></summary><p>No. CiviGo compara la información registrada y disponible. Los reportes pueden estar pendientes de revisión y la ausencia de reportes no garantiza seguridad.</p></details>
-    </div></section>
-    <section className={styles.closing} aria-labelledby="closing-title"><div className={styles.closingMark} aria-hidden><MapPin size={46} strokeWidth={1.2} /></div><span className={styles.eyebrow}>NOS ENCONTRAMOS EN EL CAMINO.</span><h2 id="closing-title">Hay una ciudad ahí fuera.<br /><em>Vamos a conocerla mejor.</em></h2><div className={styles.actions}><Link href="/mapa" className={styles.primary} data-home-action="closing_map">Vamos al mapa <ArrowUpRight size={18} aria-hidden /></Link><Link href="/registro" className={styles.secondary}>Ser parte de CiviGo <ArrowRight size={17} aria-hidden /></Link></div></section>
-    <footer className={styles.footer}><Link href="#inicio" className={styles.wordmark} aria-label="CiviGo · Volver al inicio"><MapPin size={23} aria-hidden /><strong>Civi<span>Go</span></strong></Link><span>De Ica. Para conectar Ica.</span><Link href="/privacidad">Privacidad</Link><Link href="/contactanos">Hablemos <ArrowUpRight size={14} aria-hidden /></Link><details className={styles.credits}><summary>Créditos visuales</summary><p>Huacachina: <a href="https://commons.wikimedia.org/wiki/File:Overview_of_Huacachina.jpg" target="_blank" rel="noopener noreferrer">Havardtl</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Plaza de Armas: <a href="https://commons.wikimedia.org/wiki/File:Plaza_de_armas_de_Ica.jpg" target="_blank" rel="noopener noreferrer">Txolo</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. Fotografías recortadas y convertidas a WebP. Calles y huellas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, ODbL. Alturas y fachadas pendientes de documentación.</p></details></footer>
-  </div>;
+        <a className={styles.photoLocation} href="/mapa?lugar=huacachina">
+          <MapPin size={16} aria-hidden /> Laguna de Huacachina <ArrowUpRight size={14} aria-hidden />
+        </a>
+      </section>
+
+      <nav id="experiencia" className={styles.shortcuts} aria-label="Acciones de CiviGo">
+        {shortcuts.map(({ href, title, hint, icon: Icon }) => (
+          <Link href={href} key={href}>
+            <span className={styles.iconTile}><Icon size={22} strokeWidth={1.7} aria-hidden /></span>
+            <span><strong>{title}</strong><small>{hint}</small></span>
+            <ArrowUpRight size={16} aria-hidden />
+          </Link>
+        ))}
+      </nav>
+
+      <section id="nuestra-ciudad" className={styles.atlas} aria-labelledby="atlas-title">
+        <header className={styles.sectionHeading}>
+          <div>
+            <span className={styles.kicker}><Compass size={16} aria-hidden /> Atlas de Ica</span>
+            <h2 id="atlas-title">La ciudad <em>en 3D.</em></h2>
+          </div>
+          <p>Elige un lugar para girar su maqueta, acercarte a sus detalles o encontrarlo en el mapa.</p>
+        </header>
+        <CinematicCity />
+      </section>
+
+      <section id="recorridos" className={styles.routes} aria-labelledby="routes-title">
+        <div className={styles.routesCopy}>
+          <Route size={27} strokeWidth={1.5} aria-hidden />
+          <h2 id="routes-title">¿A dónde vamos?</h2>
+          <p>Elige un destino y abre el planificador. Con tu cuenta puedes comparar distancia, tiempo y riesgo registrado a pie, en bicicleta o en auto.</p>
+        </div>
+        <RoutePicker />
+      </section>
+
+      <section className={styles.film} aria-label="Conoce CiviGo">
+        <div className={styles.filmIntro}>
+          <span className={styles.kicker}><Play size={15} aria-hidden /> Video · 30 segundos</span>
+          <h2>CiviGo en <em>movimiento.</em></h2>
+          <p>Así se ve un recorrido desde que consultas el mapa hasta que compartes lo que encuentras en el camino.</p>
+        </div>
+        <DeferredFilm />
+      </section>
+
+      <section className={styles.community} aria-labelledby="community-title">
+        <div className={styles.communityPhoto}>
+          <Image src="/home/ica-plaza.webp" alt="Jardines y fuente de la Plaza de Armas de Ica" fill sizes="(max-width: 700px) 100vw, 40vw" />
+          <span><MapPin size={15} aria-hidden /> Plaza de Armas de Ica</span>
+        </div>
+        <div className={styles.communityCopy}>
+          <h2 id="community-title">Ica en <em>comunidad.</em></h2>
+          <p>Un reporte bien ubicado ayuda a quien pasa después. Desde tu cuenta puedes compartir lo que ves y seguir la revisión de tus aportes.</p>
+          <Link href="/registro" className={styles.inlineLink}>Crear mi cuenta <ArrowRight size={17} aria-hidden /></Link>
+          <div className={styles.communityLinks}>
+            <Link href="/mis-reportes"><Flag size={18} aria-hidden /> Mis reportes <ArrowUpRight size={16} aria-hidden /></Link>
+            <Link href="/recompensas"><Gift size={18} aria-hidden /> Puntos y recompensas <ArrowUpRight size={16} aria-hidden /></Link>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.faq} aria-labelledby="faq-title">
+        <h2 id="faq-title">Preguntas frecuentes</h2>
+        <div>
+          <details><summary>¿Qué puedo ver en el mapa?<ChevronDown size={17} aria-hidden /></summary><p>Abre los incidentes y lugares de Ica. En Capas y filtros puedes elegir los tipos de incidente y los años que quieres consultar.</p></details>
+          <details><summary>¿Cómo envío un reporte?<ChevronDown size={17} aria-hidden /></summary><p>Ingresa con tu cuenta y verifica tu correo. En Reportar incidente, elige el tipo, describe lo ocurrido y confirma el punto en el mapa.</p></details>
+          <details><summary>¿Cómo se compara el riesgo de las rutas?<ChevronDown size={17} aria-hidden /></summary><p>CiviGo compara los incidentes registrados en los recorridos disponibles. Puede haber hechos sin reportar, incluso en un tramo que aparece con poco riesgo.</p></details>
+        </div>
+      </section>
+
+      <footer className={styles.footer}>
+        <a href="#inicio" className={styles.backTop}><ArrowDown size={15} aria-hidden /> Volver al inicio</a>
+        <Link href="/mapa" data-home-action="closing_map">Mapa</Link>
+        <Link href="/contactanos">Contáctanos</Link>
+        <Link href="/privacidad">Privacidad</Link>
+        <details className={styles.credits}>
+          <summary>Créditos visuales</summary>
+          <p>Fotos recortadas y convertidas a WebP. Huacachina por <a href="https://commons.wikimedia.org/wiki/File:Overview_of_Huacachina.jpg">Havardtl</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Plaza de Armas por <a href="https://commons.wikimedia.org/wiki/File:Plaza_de_armas_de_Ica.jpg">Txolo</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).</p>
+        </details>
+      </footer>
+    </div>
+  );
 }
