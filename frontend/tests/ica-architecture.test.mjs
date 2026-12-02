@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { loadTs } from './helpers/ts-module.mjs';
 
 const { createIcaArchitecture, ICA_ARCHITECTURE_REFERENCES } = loadTs('components/home/create-ica-architecture.ts');
+<<<<<<< HEAD
 const landmarks = [
   { id: 'catedral', width: [20, 22], height: [20, 24], depth: [63, 66], axis: [0.95, -0.31], maxTriangles: 18000 },
   { id: 'luren', width: [37, 40], height: [39, 41], depth: [57, 61], axis: [-0.27, -0.96], maxTriangles: 33000 },
@@ -11,6 +12,16 @@ const landmarks = [
 
 test('Ica landmarks keep their georeferenced facade directions and grounded metre scale', () => {
   for (const { id, width, height, depth, axis } of landmarks) {
+=======
+const editions = [
+  { id: 'catedral', width: [20, 22], height: [18, 22], depth: [63, 66], axis: [0.95, -0.31] },
+  { id: 'luren', width: [37, 40], height: [33, 38], depth: [57, 61], axis: [-0.27, -0.96] },
+  { id: 'museo', width: [39, 41], height: [8, 11], depth: [58, 62], axis: [-0.01, -1] },
+];
+
+test('Ica landmarks keep their georeferenced facade directions and grounded metre scale', () => {
+  for (const { id, width, height, depth, axis } of editions) {
+>>>>>>> origin/main
     const model = createIcaArchitecture(id);
     assert.equal(model.userData.landmarkId, id);
     assert.equal(model.rotation.y, model.userData.frontYaw);
@@ -30,7 +41,11 @@ test('Ica landmarks keep their georeferenced facade directions and grounded metr
 });
 
 test('Ica landmark meshes are batched, selectable and linked to photographic references', () => {
+<<<<<<< HEAD
   for (const { id, maxTriangles } of landmarks) {
+=======
+  for (const { id } of editions) {
+>>>>>>> origin/main
     const model = createIcaArchitecture(id);
     let triangles = 0;
     assert.ok(model.children.length >= 7 && model.children.length <= 10);
@@ -41,6 +56,7 @@ test('Ica landmark meshes are batched, selectable and linked to photographic ref
       assert.ok(positions.array.every(Number.isFinite));
       triangles += positions.count / 3;
     }
+<<<<<<< HEAD
     assert.ok(triangles < maxTriangles, `${id}: ${triangles} triangles`);
     assert.ok(ICA_ARCHITECTURE_REFERENCES[id].length >= 2);
   }
@@ -83,3 +99,9 @@ test('Luren has a recessed portal and an elevated dome behind its nave', () => {
   assert.ok(dome && dome.point.y > 24 && dome.point.y < 26);
   assert.ok(nave && nave.point.y > 14 && nave.point.y < 17);
 });
+=======
+    assert.ok(triangles > 2500 && triangles < 6000, `${id}: ${triangles} triangles`);
+    assert.ok(ICA_ARCHITECTURE_REFERENCES[id].length >= 2);
+  }
+});
+>>>>>>> origin/main
