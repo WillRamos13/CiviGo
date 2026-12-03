@@ -12,6 +12,13 @@ test("Chatbot HTTP usa memoria corta, contexto público, guía honesta y cuota s
     "AI_REPORT_MAX_OUTPUT_TOKENS",
     "AI_BASE_URL",
     "AI_TIMEOUT_MS",
+    "PAYMENTS_ENABLED",
+    "PAYMENTS_MODE",
+    "MERCADOPAGO_ACCESS_TOKEN",
+    "MERCADOPAGO_WEBHOOK_SECRET",
+    "PUBLIC_APP_URL",
+    "PUBLIC_API_URL",
+    "PREMIUM_PRICE_PEN_CENTS",
   ];
   const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   const previousPrisma = globalThis.__civigoPrisma;
@@ -198,6 +205,28 @@ test("Chatbot HTTP usa memoria corta, contexto público, guía honesta y cuota s
         actor = { id: 1 };
       },
     );
+    await t.test("la guía y la IA usan el estado y precio actuales de Premium", async () => {
+      actor = { id: 3 };
+      const query = { mensaje: "¿Cuánto cuesta Premium ahora?" };
+      const disabled = await ask(query);
+      assert.match(disabled.body.respuesta, /pagos de Premium están desactivados/);
+      Object.assign(process.env, {
+        PAYMENTS_ENABLED: "true", PAYMENTS_MODE: "test",
+        MERCADOPAGO_ACCESS_TOKEN: "fixture-seller", MERCADOPAGO_WEBHOOK_SECRET: "fixture-webhook",
+        PUBLIC_APP_URL: "https://app.example.invalid", PUBLIC_API_URL: "https://api.example.invalid",
+        PREMIUM_PRICE_PEN_CENTS: "250",
+      });
+      assert.match((await ask(query)).body.respuesta, /modo de prueba/);
+      process.env.PAYMENTS_MODE = "production";
+      assert.match((await ask(query)).body.respuesta, /S\/ 2\.50 por 30 días/);
+      process.env.AI_API_KEY = "fixture-openai-key-no-real";
+      const withAi = await ask({ mensaje: "¿Y cuánto duraría?", historial: [{ role: "user", content: query.mensaje }] });
+      assert.equal(withAi.body.modo, "ia");
+      assert.match(payload.instructions, /"premium":"Premium cuesta S\/ 2\.50 por 30 días/);
+      assert.doesNotMatch(payload.instructions, /fixture-seller|fixture-webhook|Premium en demostración sin cobros/);
+      delete process.env.AI_API_KEY;
+      actor = { id: 1 };
+    });
     await t.test(
       "sin clave ofrece guía con reglas vigentes sin simular IA",
       async () => {

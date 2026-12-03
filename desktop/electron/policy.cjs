@@ -29,7 +29,7 @@ const readRoutes = [
   /^\/admin\/contact$/, /^\/payments\/manage$/,
 ];
 const writeRoutes = [
-  ['PATCH', /^\/admin\/contact$/],
+  ['PATCH', /^\/admin\/contact(?:\/respuesta)?$/],
   ['DELETE', /^\/uploads\/[a-zA-Z0-9_-]{1,100}$/],
   ['POST', new RegExp(`^/admin/incidents/${numeric}/messages/${numeric}/moderate$`)],
   ['PUT', new RegExp(`^/notifications/${numeric}/read$`)],
@@ -66,15 +66,16 @@ function validateRequest(input) {
     } else if (pathname === '/announcements/manage') {
       if (Array.from(params).length !== 1 || !['CABECERA', 'REPORTAR'].includes(params.get('ubicacion'))) throw new DesktopError('Ubicación no permitida.');
     } else {
-    if (!/^\/admin\/(incidents|users|appeals|audit)$/.test(pathname)) throw new DesktopError('Consulta no permitida.');
+    if (!/^\/admin\/(incidents|users|appeals|audit|contact)$/.test(pathname)) throw new DesktopError('Consulta no permitida.');
     if (!params.has('page')) throw new DesktopError('Página requerida.');
     for (const [key, value] of params) {
       if (seen.has(key) || !['page', 'limit', 'q', 'estado'].includes(key)) throw new DesktopError('Filtro no permitido.');
+      if (pathname === '/admin/contact' && (key === 'q' || (key === 'estado' && !['PENDIENTE', 'ATENDIDO'].includes(value)))) throw new DesktopError('Filtro de consultas inválido.');
       seen.add(key);
       if (key === 'page' && (!/^[1-9]\d{0,5}$/.test(value))) throw new DesktopError('Página inválida.');
       if (key === 'limit' && (!/^[1-9]\d{0,2}$/.test(value) || Number(value) > 100)) throw new DesktopError('Límite inválido.');
       if (key === 'q' && (value.length > 160 || /[\x00-\x1f\x7f]/.test(value))) throw new DesktopError('Búsqueda inválida.');
-      if (key === 'estado' && !['REVISION', 'PUBLICADOS', 'SIN_PUBLICAR', 'ACTIVO', 'FALSO', 'RETIRADO', 'RESUELTO', 'VALIDADO', 'PENDIENTE', 'ACEPTADA', 'RECHAZADA'].includes(value)) throw new DesktopError('Estado inválido.');
+      if (key === 'estado' && pathname !== '/admin/contact' && !['REVISION', 'PUBLICADOS', 'SIN_PUBLICAR', 'ACTIVO', 'FALSO', 'RETIRADO', 'RESUELTO', 'VALIDADO', 'PENDIENTE', 'ACEPTADA', 'RECHAZADA'].includes(value)) throw new DesktopError('Estado inválido.');
     }
     }
   }

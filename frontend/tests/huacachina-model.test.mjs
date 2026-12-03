@@ -5,10 +5,7 @@ import * as THREE from 'three';
 import { loadTs } from './helpers/ts-module.mjs';
 
 const { createHuacachinaModel } = loadTs('components/home/create-huacachina-model.ts');
-<<<<<<< HEAD
 const { OASIS_BUILDINGS, OASIS_ELEVATION } = loadTs('components/home/huacachina-geography.ts');
-=======
->>>>>>> origin/main
 const { cityPosition, CITY_LANDMARKS } = loadTs('lib/city-scene.ts');
 const data = JSON.parse(readFileSync('public/home/ica-city.json', 'utf8'));
 const landmark = CITY_LANDMARKS.find(item => item.id === 'huacachina');
@@ -45,7 +42,6 @@ test('the terrain has continuous relief within the detailed scene budget', () =>
   assert.ok(triangles > 20000 && triangles < 75000);
   assert.ok(meshes < 28);
 });
-<<<<<<< HEAD
 
 test('the detail scene uses mapped ground plans and sampled relief', () => {
   assert.equal(model.userData.buildingFootprintCount, OASIS_BUILDINGS.length);
@@ -66,5 +62,3 @@ test('the detail scene uses mapped ground plans and sampled relief', () => {
   sand.geometry.computeBoundingBox();
   assert.ok(Math.abs(sand.geometry.boundingBox.max.y - Math.max(...samples)) < 1.25);
 });
-=======
->>>>>>> origin/main

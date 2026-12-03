@@ -1,21 +1,57 @@
 const prisma = require("./db");
 const { sendEmail, services } = require("./providers");
 const { alertAgents, transaction } = require("./workflows");
+const openState = { notIn: ["FALSO", "RETIRADO", "RESUELTO"] };
+const pendingProof = {
+  estado: openState,
+  incidente: {
+    individual: true,
+    publicado: true,
+    validacion: { lt: 1 },
+    estado: openState,
+  },
+};
+
+async function remindIfProofMissing(db, reportId) {
+  // El lote puede tardar. Comprueba si acaba de llegar una prueba o una
+  // decisión del revisor antes de enviar el correo.
+  const pending = await db.report.findFirst({
+    where: {
+      ...pendingProof,
+      id: reportId,
+      recordatorioEnviado: false,
+      adjuntos: { none: { tipo: "EVIDENCIA" } },
+    },
+    select: { usuario: { select: { correo: true } } },
+  });
+  if (!pending) return false;
+  const sent = await sendEmail(
+    pending.usuario.correo,
+    "Aporta pruebas para tu reporte de CiviGo",
+    "<p>Tienes un reporte pendiente de validación. Entra a CiviGo y adjunta pruebas privadas antes de siete días desde la publicación. Solo personal autorizado puede revisarlas.</p>",
+    { idempotencyKey: "report-proof-reminder/" + reportId },
+  );
+  if (sent) {
+    await db.report.update({
+      where: { id: reportId },
+      data: { recordatorioEnviado: true },
+    });
+  }
+  return sent;
+}
+
 async function processLifecycle(now = new Date(), db = prisma, storage = require('./storage').createStorage()) {
   const reports = await db.report.findMany({
-    where: {
-      incidente: { individual: true, publicado: true, validacion: { lt: 1 } },
-      estado: { notIn: ["FALSO", "RETIRADO"] },
-    },
+    where: pendingProof,
     include: {
-      usuario: true,
       incidente: true,
-      adjuntos: { where: { tipo: "EVIDENCIA" } },
+      adjuntos: { where: { tipo: "EVIDENCIA" }, select: { id: true }, take: 1 },
     },
   });
   let reminders = 0,
     expired = 0,
     reduced = 0;
+  const emailConfigured = services().correo.configurado;
   for (const r of reports) {
     const days =
       (now - (r.incidente.fechaPublicacion || r.incidente.fechaCreacion)) /
@@ -24,21 +60,11 @@ async function processLifecycle(now = new Date(), db = prisma, storage = require
       days >= 1 &&
       days < 7 &&
       !r.recordatorioEnviado &&
-      services().correo.configurado
+      !r.adjuntos.length &&
+      emailConfigured &&
+      (await remindIfProofMissing(db, r.id))
     ) {
-      const sent = await sendEmail(
-        r.usuario.correo,
-        "Aporta pruebas para tu reporte de CiviGo",
-        "<p>Tienes un reporte pendiente de validación. Entra a CiviGo y adjunta pruebas privadas antes de siete días desde la publicación. Solo personal autorizado puede revisarlas.</p>",
-        { idempotencyKey: "report-proof-reminder/" + r.id },
-      );
-      if (sent) {
-        await db.report.update({
-          where: { id: r.id },
-          data: { recordatorioEnviado: true },
-        });
-        reminders++;
-      }
+      reminders++;
     }
     if (days < 3) continue;
     const execute =

@@ -70,6 +70,8 @@ async function createWindow(width, height, name, options = {}) {
   await window.loadURL(origin);
   await waitUntil(window, `!!document.querySelector('#home-title') && !!document.querySelector('.map-announcements')`);
   assert.equal(requests.includes('/civigo-spot.mp4'),false,'The film is deferred below the hero');
+  assert.equal(await window.webContents.executeJavaScript(`!!document.querySelector('[data-city-landmark]')`), false, 'The homepage has no 3D map');
+  assert.equal(requests.includes('/home/ica-city.json'), false, 'The homepage does not fetch 3D city data');
   await window.webContents.executeJavaScript(`document.querySelector('section[aria-label="Conoce CiviGo"]').scrollIntoView({block:'center',behavior:'instant'})`);
   await waitUntil(window, `!!document.querySelector('[data-home-video] video')`);
   assert.equal(window.isVisible(), false);

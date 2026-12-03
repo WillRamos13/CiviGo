@@ -28,6 +28,7 @@ function fixture(current) {
     usageCounter: { deleteMany: async () => ({ count: 0 }) },
     report: {
       findMany: async () => [initial],
+      findFirst: async () => ({ usuario: initial.usuario }),
       findUnique: async () => ({ ...initial, ...current }),
       update: async (args) => calls.push(["report", args]),
     },
@@ -130,6 +131,28 @@ test("Los recordatorios aceptados conservan la clave idempotente si falla el mar
     return { ok: true, json: async () => ({ id: "fixture-mail-id" }) };
   };
   try {
+    const missingProofRows = f.db.report.findMany;
+    const missingProofCheck = f.db.report.findFirst;
+    f.db.report.findMany = async () => (await missingProofRows()).map((row) => ({
+      ...row,
+      adjuntos: [{ id: "proof-already-submitted" }],
+    }));
+    f.db.report.findFirst = () => assert.fail("El lote ya contiene la prueba");
+    assert.equal((await processLifecycle(f.now, f.db, f.storage)).reminders, 0);
+    assert.equal(emails.length, 0);
+
+    f.db.report.findMany = missingProofRows;
+    f.db.report.findFirst = async ({ where }) => {
+      assert.deepEqual(where.adjuntos, { none: { tipo: "EVIDENCIA" } });
+      assert.equal(where.id, 9002);
+      assert.equal(where.recordatorioEnviado, false);
+      assert.equal(where.incidente.publicado, true);
+      assert.ok(where.estado.notIn.includes("RESUELTO"));
+      return null; // The proof arrived between the batch and the send.
+    };
+    assert.equal((await processLifecycle(f.now, f.db, f.storage)).reminders, 0);
+    assert.equal(emails.length, 0);
+    f.db.report.findFirst = missingProofCheck;
     await assert.rejects(processLifecycle(f.now, f.db, f.storage), /escritura local/);
     failed = false;
     assert.equal((await processLifecycle(f.now, f.db, f.storage)).reminders, 1);

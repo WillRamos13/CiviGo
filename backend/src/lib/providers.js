@@ -1,6 +1,7 @@
 const ai = require("./ai");
 const contacts = require("./contact-providers");
 const { storageStatus } = require("./storage");
+const { paymentStatus } = require("./payments");
 const { imageWebStatus, createImageWebCheck } = require("./image-web-check");
 
 function services() {
@@ -9,7 +10,7 @@ function services() {
     origenImagenes: imageWebStatus(),
     ...contacts.contactServices(),
     almacenamiento: storageStatus(),
-    pagos: { demo: true, configurado: false },
+    pagos: paymentStatus(),
   };
 }
 
