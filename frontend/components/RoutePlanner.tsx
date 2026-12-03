@@ -2,13 +2,12 @@
 import Link from 'next/link';
 import CiviDroid, { CiviDroidLauncher } from './CiviDroid';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Footprints, Bike, Car, MapPin, Bookmark, Navigation, Square, ArrowLeft, X, Search, ShieldCheck, Timer, Scale, ChevronRight, Check, AlertTriangle } from 'lucide-react';
+import { Footprints, Bike, Car, MapPin, Bookmark, Navigation, Square, ArrowLeft, X, ShieldCheck, Timer, Scale, ChevronRight, Check, AlertTriangle } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { api, post, currentPosition as requestPosition, errorMessage, formatDate } from '@/lib/api';
 import type { Posicion, Ruta } from '@/lib/types';
 import { RISK_COLORS, RISK_NAMES } from '@/lib/types';
 import { readRouteCache, isPosition, isRoute, routeMode, type CachedRoute } from '@/lib/route-cache';
-import PlaceInput from './PlaceInput';
 import DestinationExplorer from './DestinationExplorer';
 import NavigationGuidance, {type GuidanceProps} from './NavigationGuidance';
 import styles from './RoutePlanner.module.css';
@@ -17,29 +16,27 @@ import { formatDuration } from '@/lib/duration';
 import { CITY_LANDMARKS } from '@/lib/city-scene';
 type Punto = Posicion & { nombre: string };
 type Saved = { id: number; nombre: string; modo: string; origen: Posicion; destino: Posicion; datos: Ruta; creadoEn: string };
-type Props = { onRoute: (r: Ruta | null) => void; active: Ruta | null; following: boolean; onFollow: (v: boolean) => void; recalculate?: number; guidance?: GuidanceProps; onLocate?: (position: Posicion) => void; currentPosition?: Posicion | null; compact?: boolean; onShowPlace?: (place: Punto) => void };
+type Props = { onRoute: (r: Ruta | null) => void; active: Ruta | null; following: boolean; onFollow: (v: boolean) => void; guidance?: GuidanceProps; onLocate?: (position: Posicion) => void; currentPosition?: Posicion | null; compact?: boolean; onShowPlace?: (place: Punto) => void };
 export default function RoutePlanner(props: Props) {
     const { usuario } = useAuth();
     return <AccountRoutePlanner key={usuario?.id ?? 'publico'} {...props} />;
 }
-function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate = 0, guidance, onLocate, currentPosition, compact = false, onShowPlace }: Props) {
+function AccountRoutePlanner({ onRoute, active, following, onFollow, guidance, onLocate, currentPosition, compact = false, onShowPlace }: Props) {
     const { usuario, offline } = useAuth();
     const accountId = usuario?.id, premium = usuario?.premium === true;
     const [origin, setOrigin] = useState<Punto | null>(null), [destination, setDestination] = useState<Punto | null>(null), [mode, setMode] = useState('walking'), [routes, setRoutes] = useState<Ruta[]>([]), [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [manual, setManual] = useState(false), [cached, setCached] = useState<CachedRoute[]>([]), [saved, setSaved] = useState<Saved[]>([]), [favoriteName, setFavoriteName] = useState(''), [favoriteTags, setFavoriteTags] = useState(''), [loadedCopy, setLoadedCopy] = useState(false);
-    const [manualOrigin, setManualOrigin] = useState(['', '']), [manualDestination, setManualDestination] = useState(['', '']);
-    const [step, setStep] = useState<'idle' | 'destination' | 'origin' | 'transport' | 'routes'>('idle');
+    const [manualDestination, setManualDestination] = useState(['', '']);
+    const [step, setStep] = useState<'idle' | 'destination' | 'transport' | 'routes'>('idle');
     const wizardRef = useRef<HTMLDivElement>(null);
     useEffect(() => { const scroller = wizardRef.current?.closest<HTMLElement>('.collapsible-panel-body'); if(scroller) scroller.scrollTop = 0; }, [step]);
     const [explorer, setExplorer] = useState({open:false,query:''});
-    const [locating, setLocating] = useState(false);
-    const originTouched = useRef(false), gpsSeeded = useRef(false);
+    const [locationFailed, setLocationFailed] = useState(false);
     const mounted = useRef(true), planEpoch = useRef(0), selectionEpoch = useRef(0), planRequest = useRef<AbortController | null>(null), requests = useRef(new Set<AbortController>());
     const cleanupRequests = useCallback(() => { mounted.current = false; planEpoch.current++; selectionEpoch.current++; requests.current.forEach(c => c.abort()); requests.current.clear(); }, []);
     useEffect(() => { mounted.current = true; return cleanupRequests; }, [cleanupRequests]);
     const newRequest = () => { const controller = new AbortController(); requests.current.add(controller); return controller; };
-    const invalidate = useCallback(() => { planEpoch.current++; selectionEpoch.current++; planRequest.current?.abort(); setRoutes([]); setBusy(false); setMessage(''); setError(''); setLoadedCopy(false); onRoute(null); onFollow(false); },[onRoute,onFollow]);
-    const changeOrigin = (value: Punto | null) => { originTouched.current = true; invalidate(); setOrigin(value); setManualOrigin(value ? [String(value.latitud), String(value.longitud)] : ['', '']); };
-    const changeDestination = useCallback((value: Punto | null) => { invalidate(); setDestination(value); setManualDestination(value ? [String(value.latitud), String(value.longitud)] : ['', '']); setStep(origin ? 'transport' : 'origin'); },[invalidate, origin]);
+    const invalidate = useCallback(() => { planEpoch.current++; selectionEpoch.current++; planRequest.current?.abort(); setRoutes([]); setBusy(false); setLocationFailed(false); setMessage(''); setError(''); setLoadedCopy(false); onRoute(null); onFollow(false); },[onRoute,onFollow]);
+    const changeDestination = useCallback((value: Punto | null) => { invalidate(); setDestination(value); setManualDestination(value ? [String(value.latitud), String(value.longitud)] : ['', '']); setStep(value ? 'transport' : 'destination'); },[invalidate]);
     const landmarkConsumed=useRef(false);
     useEffect(()=>{
         const abort=new AbortController();
@@ -59,21 +56,14 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
         void Promise.resolve().then(()=>{if(!current||landmarkConsumed.current)return;landmarkConsumed.current=true;changeDestination({nombre:landmark.name,latitud:landmark.latitud,longitud:landmark.longitud});url.searchParams.delete('lugar');url.searchParams.delete('recorrido');history.replaceState(history.state,'',url.pathname+url.search+url.hash);});
         return()=>{current=false;};
     },[changeDestination]);
-    const changeManual = (isOrigin: boolean, axis: number, text: string) => {
-        if (isOrigin) originTouched.current = true;
-        const values = [...isOrigin ? manualOrigin : manualDestination]; values[axis] = text;
-        (isOrigin ? setManualOrigin : setManualDestination)(values);
-        const point = {latitud: Number(values[0]), longitud: Number(values[1]), nombre: isOrigin ? 'Origen' : 'Destino'};
-        invalidate(); (isOrigin ? setOrigin : setDestination)(values.every(v => v.trim()) && isPosition(point) ? point : null);
+    const changeManual = (axis: number, text: string) => {
+        const values = [...manualDestination];
+        values[axis] = text;
+        setManualDestination(values);
+        const point = {latitud: Number(values[0]), longitud: Number(values[1]), nombre: 'Destino'};
+        invalidate();
+        setDestination(values.every(v => v.trim()) && isPosition(point) ? point : null);
     };
-    useEffect(() => {
-        if (gpsSeeded.current || originTouched.current || origin || !isPosition(currentPosition)) return;
-        const point = { ...currentPosition, nombre: 'Mi ubicación actual' };
-        void Promise.resolve().then(() => {
-            if (!mounted.current || originTouched.current || gpsSeeded.current) return;
-            gpsSeeded.current = true; setOrigin(point); setManualOrigin([String(point.latitud), String(point.longitud)]);
-        });
-    }, [currentPosition, origin]);
     useEffect(() => {
         if (!accountId) return;
         let current = true;
@@ -89,27 +79,43 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
         return () => { current = false; controller.abort(); };
     }, [accountId, premium, offline]);
     const plan = async (selectedMode = mode) => {
-        if (!isPosition(origin) || !isPosition(destination)) return setError('Selecciona un origen y destino con coordenadas válidas.');
+        if (!isPosition(destination)) return setError('Selecciona un destino con coordenadas válidas.');
         if (offline) return setError('Para actualizar las condiciones del recorrido necesitas conexión. Puedes consultar tus copias guardadas.');
-        setStep('routes');
         planRequest.current?.abort();
         const controller = newRequest(), epoch = ++planEpoch.current;
         planRequest.current = controller;
-        setBusy(true); setError(''); setMessage(''); setRoutes([]); setLoadedCopy(false); onFollow(false); onRoute(null);
+        const isCurrent = () => mounted.current && epoch === planEpoch.current && !controller.signal.aborted;
+        setMode(selectedMode);
+        setStep('transport');
+        setBusy(true);
+        setLocationFailed(false);
+        setError('');
+        setMessage('');
+        let acquiredPosition = false;
         try {
-            const data = await post<{rutas: Ruta[]}>('/navigation/plan', {origen: origin, destino: destination, modo: selectedMode}, {signal: controller.signal});
-            if (!mounted.current || epoch !== planEpoch.current) return;
+            const point = await requestPosition();
+            if (!isCurrent()) return;
+            acquiredPosition = true;
+            const start = {latitud: point.latitud, longitud: point.longitud, nombre: 'Mi ubicación actual'};
+            setOrigin(start);
+            onLocate?.(point);
+            setStep('routes');
+            setRoutes([]);
+            setLoadedCopy(false);
+            onFollow(false);
+            onRoute(null);
+            const data = await post<{rutas: Ruta[]}>('/navigation/plan', {origen: start, destino: destination, modo: selectedMode}, {signal: controller.signal});
+            if (!isCurrent()) return;
             if (!Array.isArray(data.rutas) || !data.rutas.every(isRoute)) throw new Error('El servicio devolvió recorridos incompletos. Inténtalo de nuevo.');
             setRoutes(data.rutas);
             if (!data.rutas.length) setMessage('No se encontraron alternativas disponibles para este recorrido.');
-        } catch (e) { if (mounted.current && epoch === planEpoch.current && !controller.signal.aborted) setError(errorMessage(e)); }
-        finally { requests.current.delete(controller); if (mounted.current && epoch === planEpoch.current) setBusy(false); }
+        } catch (e) {
+            if (isCurrent()) { setLocationFailed(!acquiredPosition); setError(errorMessage(e)); }
+        } finally {
+            requests.current.delete(controller);
+            if (isCurrent()) setBusy(false);
+        }
     };
-    useEffect(() => {
-        if (recalculate > 0) void Promise.resolve().then(()=>plan());
-        // Recalculation is explicitly triggered by the route alert button.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [recalculate]);
     const select = async (r: Ruta) => {
         if (!usuario || !isRoute(r)) return;
         const selection = ++selectionEpoch.current;
@@ -127,11 +133,9 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
     const loadCopy = (r: Ruta, from: Posicion | null | undefined, to: Posicion | null | undefined, savedMode: unknown, notice: string) => {
         if (!isRoute(r)) return setError('La copia del recorrido está incompleta. Busca un recorrido nuevo.');
         invalidate();
-        originTouched.current = true;
         const first = r.geometria.coordinates[0], last = r.geometria.coordinates[r.geometria.coordinates.length - 1];
         setOrigin({...isPosition(from) ? from : {latitud: first[1], longitud: first[0]}, nombre: 'Origen guardado'});
         setDestination({...isPosition(to) ? to : {latitud: last[1], longitud: last[0]}, nombre: 'Destino guardado'});
-        setManualOrigin([String(isPosition(from) ? from.latitud : first[1]), String(isPosition(from) ? from.longitud : first[0])]);
         setManualDestination([String(isPosition(to) ? to.latitud : last[1]), String(isPosition(to) ? to.longitud : last[0])]);
         setStep('routes'); setMode(routeMode(savedMode)); setLoadedCopy(true); setMessage(notice); onRoute({...r, copiaGuardada: true, llegadaEstimada: undefined, trafico: {disponible: false, fuente: null, actualizadoEn: r.trafico?.actualizadoEn ?? null, demoraSegundos: r.trafico?.demoraSegundos ?? 0, motivo: 'Condiciones guardadas; no hay tráfico actualizado.'}, modo: routeMode(savedMode), origen: isPosition(from) ? from : {latitud: first[1], longitud: first[0]}, destino: isPosition(to) ? to : {latitud: last[1], longitud: last[0]}});
     };
@@ -146,24 +150,15 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
         } catch (e) { if (mounted.current && !controller.signal.aborted) setError(errorMessage(e)); }
         finally { requests.current.delete(controller); if (mounted.current) setBusy(false); }
     };
-    const locate = async () => {
-        setLocating(true);
-        try {
-            const epoch = planEpoch.current;
-            const point = await requestPosition();
-            if (!mounted.current || epoch !== planEpoch.current) return;
-            changeOrigin({ ...point, nombre: 'Mi ubicación actual' });
-            onLocate?.(point);
-            setError('');
-        } catch (e) {
-            if (mounted.current) setError(errorMessage(e));
-        } finally { if (mounted.current) setLocating(false); }
-    };
     useEffect(()=>{const choose=(event:Event)=>{const value=(event as CustomEvent<Punto>).detail;if(isPosition(value)&&typeof value.nombre==='string'){changeDestination(value);setMessage('Destino elegido. Selecciona tu transporte.');}};window.addEventListener('civigo:choose-place',choose);return()=>window.removeEventListener('civigo:choose-place',choose);},[changeDestination]);
     const closeAssistant = () => { planEpoch.current++; planRequest.current?.abort(); setBusy(false); setExplorer({open:false,query:''}); setStep('idle'); };
-    const back = () => { setError(''); setMessage(''); if(step === 'routes') { invalidate(); setStep('transport'); } else if(step === 'origin' || step === 'transport') setStep('destination'); else closeAssistant(); };
-    const stepHeader = <header className="route-step-header"><button type="button" className="icon-btn" aria-label="Volver al paso anterior" onClick={back}><ArrowLeft size={18}/></button><div><small>{step === 'destination' ? 'PASO 1 · DESTINO' : step === 'origin' ? 'UBICACIÓN DE SALIDA' : step === 'transport' ? 'PASO 2 · TRANSPORTE' : 'PASO 3 · RECORRIDO'}</small><h2>{step === 'destination' ? 'Elige tu destino' : step === 'origin' ? '¿Desde dónde sales?' : step === 'transport' ? '¿Cómo te moverás?' : 'Elige tu recorrido'}</h2></div><button type="button" className="icon-btn" aria-label="Cerrar planificación" onClick={closeAssistant}><X size={18}/></button></header>;
-    if (!following && step === 'idle') return <CiviDroidLauncher onActivate={() => setStep(destination ? (active ? 'routes' : origin ? 'transport' : 'origin') : 'destination')}/>;
+    const back = () => {
+        if (step === 'destination') return closeAssistant();
+        invalidate();
+        setStep(step === 'routes' ? 'transport' : 'destination');
+    };
+    const stepHeader = <header className="route-step-header"><button type="button" className="icon-btn" aria-label="Volver al paso anterior" onClick={back}><ArrowLeft size={18}/></button><div><small>{step === 'destination' ? 'PASO 1 · DESTINO' : step === 'transport' ? 'PASO 2 · TRANSPORTE' : 'PASO 3 · RECORRIDO'}</small><h2>{step === 'destination' ? 'Elige tu destino' : step === 'transport' ? '¿Cómo te moverás?' : 'Elige tu recorrido'}</h2></div><button type="button" className="icon-btn" aria-label="Cerrar planificación" onClick={closeAssistant}><X size={18}/></button></header>;
+    if (!following && step === 'idle') return <CiviDroidLauncher onActivate={() => setStep(destination ? (active ? 'routes' : 'transport') : 'destination')}/>;
     if (following && active && guidance) return <NavigationGuidance route={active} onFinish={() => onFollow(false)} compact={compact} {...guidance}/>;
     if (!usuario) {
         return <div className={'card ' + styles.planner}>
@@ -180,45 +175,27 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
             {manual ? 'Ocultar' : 'Ingresar'} coordenadas manualmente
         </button>
         {manual && <div className={styles.manualFields}>
-            {[{ label: 'Destino', values: manualDestination, origin: false }].map(({ label, values, origin: isOrigin }) =>
-                <div key={label}>
-                    <span className={styles.manualLabel}>{label}</span>
-                    <div className={'grid-2 ' + styles.coordinateGrid}>
-                        <div className="field"><input aria-label={'Latitud ' + label} type="number" step=".000001" placeholder="Latitud" value={values[0]} onChange={e => changeManual(isOrigin, 0, e.target.value)}/></div>
-                        <div className="field"><input aria-label={'Longitud ' + label} type="number" step=".000001" placeholder="Longitud" value={values[1]} onChange={e => changeManual(isOrigin, 1, e.target.value)}/></div>
-                    </div>
-                </div>)}
-            <button type="button" className="btn btn-primary btn-small" disabled={!destination} onClick={() => setStep(origin ? 'transport' : 'origin')}>Continuar</button>
+            <span className={styles.manualLabel}>Destino</span>
+            <div className={'grid-2 ' + styles.coordinateGrid}>
+                <div className="field"><input aria-label="Latitud Destino" type="number" step=".000001" placeholder="Latitud" value={manualDestination[0]} onChange={e => changeManual(0, e.target.value)}/></div>
+                <div className="field"><input aria-label="Longitud Destino" type="number" step=".000001" placeholder="Longitud" value={manualDestination[1]} onChange={e => changeManual(1, e.target.value)}/></div>
+            </div>
+            <button type="button" className="btn btn-primary btn-small" disabled={!destination} onClick={() => setStep('transport')}>Continuar</button>
         </div>}
         <div className={styles.shortcuts} aria-label="Destinos rápidos">
             {['Plaza de Armas de Ica', 'Huacachina', 'Hospital Regional de Ica', 'Terminal Terrestre Ica'].map(name => <button type="button" key={name} onClick={() => setExplorer({open:true,query:name})}><MapPin size={13} aria-hidden="true"/>{name}</button>)}
             {saved.slice(0, 8).map(item => <button type="button" key={`saved-${item.id}`} onClick={() => loadCopy(item.datos, item.origen, item.destino, item.modo, 'Favorito cargado. Actualiza sus condiciones antes de iniciar.')}><Bookmark size={13} aria-hidden="true"/>{item.nombre}</button>)}
         </div>
         </>}
-        {step === 'origin' && <>
-        <div className={styles.originDetails}>
-            <p className="muted">{origin?.nombre || 'Usa el GPS o busca tu punto de salida.'}</p>
-        <div className={styles.placeField}>
-            <Search className={styles.searchIcon} size={16} aria-hidden="true"/>
-            <PlaceInput label="Origen" value={origin} onChange={changeOrigin}/>
-        </div>
-        <div className={styles.pointActions}>
-            <button type="button" className={'btn btn-quiet btn-small ' + styles.location} disabled={locating} onClick={locate}>
-                <MapPin size={15} aria-hidden="true"/>{locating ? 'Buscando tu ubicación…' : 'Usar mi ubicación'}
-            </button>
-
-        </div>
-        </div>
-            <button type="button" className="btn btn-primary" disabled={!origin} onClick={() => setStep('transport')}>Continuar</button>
-        </>}
         {step === 'transport' && <><p className="route-step-destination">{destination?.nombre}</p>
         <div className={'route-mode ' + styles.modes} role="group" aria-label="Modo de recorrido" >
             {[{ id: 'walking', name: 'A pie', icon: Footprints }, { id: 'cycling', name: 'Bicicleta', icon: Bike }, { id: 'driving', name: 'Auto', icon: Car }].map(({ id, name, icon: Icon }) =>
-                <button type="button" aria-pressed={mode === id} className={mode === id ? 'selected' : ''} key={id} onClick={() => { setMode(id); if(destination && origin)void plan(id); }}>
+                <button type="button" aria-pressed={mode === id} className={mode === id ? 'selected' : ''} key={id} disabled={busy} onClick={() => void plan(id)}>
                     <Icon size={20} aria-hidden="true"/><span>{name}</span>
                 </button>)}
         </div>
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => setStep('origin')}>Cambiar punto de salida</button>
+        {busy && <p role="status">Obteniendo tu ubicación actual…</p>}
+        {locationFailed && <button type="button" className="btn btn-secondary btn-small" onClick={() => void plan()}>Reintentar ubicación</button>}
         </>}
         {step === 'routes' && <>
         {busy && <p role="status">Calculando alternativas…</p>}
@@ -268,8 +245,15 @@ function AccountRoutePlanner({ onRoute, active, following, onFollow, recalculate
             {usuario.premium && <div className="field"><label htmlFor="favorite-tags">Etiquetas Premium</label><input id="favorite-tags" value={favoriteTags} onChange={e => setFavoriteTags(e.target.value)} placeholder="Trabajo, mañana"/><small>Separa las etiquetas con comas.</small></div>}
             <button type="button" className="btn btn-secondary btn-small" disabled={busy || offline} onClick={favorite}><Bookmark size={14}/>Guardar favorito</button></details>
             <div className={'actions ' + styles.navigationActions}>
-                <button type="button" className="btn btn-primary btn-small" onClick={() => onFollow(!following)}>{following ? <Square size={14} aria-hidden="true"/> : <Navigation size={14} aria-hidden="true"/>} {following ? 'Finalizar' : 'Iniciar recorrido'}</button>
-
+                {loadedCopy ? (
+                    <button type="button" className="btn btn-primary btn-small" disabled={busy || offline} onClick={() => void plan()}>
+                        <Navigation size={14} aria-hidden="true"/> Calcular desde mi ubicación
+                    </button>
+                ) : (
+                    <button type="button" className="btn btn-primary btn-small" onClick={() => onFollow(!following)}>
+                        {following ? <Square size={14} aria-hidden="true"/> : <Navigation size={14} aria-hidden="true"/>} {following ? 'Finalizar' : 'Iniciar recorrido'}
+                    </button>
+                )}
             </div>
             {active.advertencias?.map((w, i) => <div className={'notice notice-warning ' + styles.notice} key={i}>{typeof w === 'string' ? w : w.mensaje}</div>)}
             <p className={'muted ' + styles.comparisonNote}>Al iniciar, se usa tu ubicación mientras la página esté abierta. Las recomendaciones comerciales no modifican el recorrido.</p>

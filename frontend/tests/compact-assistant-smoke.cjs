@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const {app,server,windows,createClient,waitUntil,delay,errors}=require('./map-live-smoke.cjs');
+const {app,server,windows,requests,createClient,waitUntil,delay,errors}=require('./map-live-smoke.cjs');
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{once}=require('node:events');
 const out=path.resolve(__dirname,'../.local/compact-assistant');
+const fixturePort=Number(process.env.CIVIGO_MAP_SMOKE_FIXTURE_PORT || 55709);
+const gps={latitud:-14.0887,longitud:-75.73545};
 app.on('window-all-closed',()=>{});
 const handler=server.listeners('request')[0];server.removeAllListeners('request');
 server.on('request',async(req,res)=>{
@@ -11,7 +13,7 @@ server.on('request',async(req,res)=>{
   handler(req,res);
 });
 (async()=>{
-  await fs.mkdir(out,{recursive:true});server.listen(55709,'127.0.0.1');await once(server,'listening');await app.whenReady();
+  await fs.mkdir(out,{recursive:true});server.listen(fixturePort,'127.0.0.1');await once(server,'listening');await app.whenReady();
   for(const [index,[width,height]]of [[390,844],[768,1024],[1366,768],[1920,1080]].entries()){
     const win=await createClient(1100+index,width,height,{mapReady:false,mapbox:true,offscreen:true}),js=s=>win.webContents.executeJavaScript(s);
     const shot=async name=>fs.writeFile(path.join(out,`${name}-${width}.png`),(await win.webContents.capturePage()).toPNG());
@@ -33,16 +35,42 @@ server.on('request',async(req,res)=>{
     await waitUntil(win,`document.querySelector('section[aria-label="Resultados de lugares"] button')?.textContent.includes('Plaza de Armas')`);
     await js(`document.querySelector('section[aria-label="Resultados de lugares"] button').click()`);
     await waitUntil(win,`!!document.querySelector('[role="dialog"][aria-label="Información del lugar"]')`);
-    await js(`Array.from(document.querySelectorAll('[role="dialog"] button')).find(b=>b.textContent==='Elegir destino').click()`);
-    await waitUntil(win,`document.querySelector('[data-assistant-step]')?.dataset.assistantStep==='origin'`);
-    await js(`window.__fix={coords:{latitude:-14.0887,longitude:-75.73545,accuracy:5,speed:2,heading:0},timestamp:Date.now()};window.__watchers=new Map();window.__watchId=0;Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok){setTimeout(()=>ok({...window.__fix,timestamp:Date.now()}),0)},watchPosition(ok){const id=++window.__watchId;window.__watchers.set(id,ok);setTimeout(()=>ok({...window.__fix,timestamp:Date.now()}),0);return id},clearWatch(id){window.__watchers.delete(id)}}});Array.from(document.querySelectorAll('.map-route-panel button')).find(b=>b.textContent.includes('Usar mi ubicación')).click()`);
-    await waitUntil(win,`Array.from(document.querySelectorAll('.map-route-panel button')).some(b=>b.textContent==='Continuar'&&!b.disabled)`);
-    await js(`Array.from(document.querySelectorAll('.map-route-panel button')).find(b=>b.textContent==='Continuar').click()`);
+    await js(`(() => {
+      const position = () => ({coords:{latitude:${gps.latitud},longitude:${gps.longitud},accuracy:5,speed:2,heading:0},timestamp:Date.now()});
+      let watchId=0;
+      const watchers=new Map();
+      window.__gpsRequests=0;
+      window.__gpsDenied=${index===0};
+      Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+        getCurrentPosition(ok,fail) {
+          window.__gpsRequests++;
+          setTimeout(()=>window.__gpsDenied ? fail({code:1,message:'Permiso denegado'}) : ok(position()),0);
+        },
+        watchPosition(ok) { const id=++watchId; watchers.set(id,setTimeout(()=>ok(position()),0)); return id; },
+        clearWatch(id) { clearTimeout(watchers.get(id)); watchers.delete(id); },
+      }});
+      Array.from(document.querySelectorAll('[role="dialog"] button')).find(b=>b.textContent==='Elegir destino').click();
+    })()`);
     await waitUntil(win,`document.querySelector('[data-assistant-step]')?.dataset.assistantStep==='transport'`);
     assert.equal(await js(`document.querySelectorAll('[aria-label="Modo de recorrido"] button').length`),3);
-    assert.equal(await js(`document.querySelectorAll('.route-assistant-search,input[aria-label="Origen"]').length`),0);await shot('transporte');
+    assert.equal(await js(`document.querySelectorAll('.route-assistant-search,.map-route-panel input[aria-label*="Origen"]').length`),0);
+    assert.equal(await js(`document.querySelector('.map-route-panel').textContent.includes('Cambiar punto de salida')`),false);
+    assert.equal(await js(`window.__gpsRequests`),0);
+    await shot('transporte');
+    const plannedBefore=requests.filter(request=>request.planBody).length;
     await js(`Array.from(document.querySelectorAll('[aria-label="Modo de recorrido"] button')).find(b=>b.textContent==='Auto').click()`);
+    if(index===0){
+      await waitUntil(win,`document.querySelector('.map-route-panel [role="alert"]')?.textContent.includes('ubicación')`);
+      assert.equal(await js(`document.querySelector('[data-assistant-step]').dataset.assistantStep`),'transport');
+      assert.equal(requests.filter(request=>request.planBody).length,plannedBefore,'Un fallo de GPS no debe calcular con otra ubicación');
+      await js(`window.__gpsDenied=false; Array.from(document.querySelectorAll('.map-route-panel button')).find(b=>/reintentar/i.test(b.textContent)).click()`);
+    }
     await waitUntil(win,`document.querySelectorAll('section[aria-label="Alternativas de recorrido"]>button').length===3`);
+    const plans=requests.filter(request=>request.planBody).slice(plannedBefore);
+    assert.equal(plans.length,1);
+    assert.equal(plans[0].planBody.modo,'driving');
+    const {latitud,longitud}=plans[0].planBody.origen;
+    assert.deepEqual({latitud,longitud},gps,'El origen enviado a la API es el GPS actual');
     assert.equal(await js(`document.querySelectorAll('[aria-label="Modo de recorrido"],.route-assistant-search').length`),0);
     await js(`document.querySelector('section[aria-label="Alternativas de recorrido"]>button').click()`);
     await js(`document.querySelector('button[aria-label="Cerrar planificación"]').click()`);
