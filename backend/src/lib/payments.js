@@ -2,19 +2,52 @@
 const { randomUUID, createHmac, timingSafeEqual } = require("node:crypto");
 const { HttpError } = require("./http");
 const DAY = 86400000;
-function settings(env = process.env) {
+function paymentConfiguration(env) {
   const price = Number(env.PREMIUM_PRICE_PEN_CENTS || 100);
-  if (!Number.isSafeInteger(price) || price < 100 || price > 1000000)
-    throw new Error("Precio Premium inválido.");
+  const validPrice =
+    Number.isSafeInteger(price) && price >= 100 && price <= 1000000;
+  const app = publicOrigin(env.PUBLIC_APP_URL);
+  const api = publicOrigin(env.PUBLIC_API_URL);
   return {
-    price,
+    app,
+    api,
+    price: validPrice ? price : null,
     days: 30,
     mode: env.PAYMENTS_MODE === "production" ? "production" : "test",
     enabled:
       env.PAYMENTS_ENABLED === "true" &&
-      !!env.MERCADOPAGO_ACCESS_TOKEN &&
-      !!env.MERCADOPAGO_WEBHOOK_SECRET,
+      !!env.MERCADOPAGO_ACCESS_TOKEN?.trim() &&
+      !!env.MERCADOPAGO_WEBHOOK_SECRET?.trim() &&
+      !!app &&
+      !!api &&
+      validPrice,
   };
+}
+function settings(env = process.env) {
+  const config = paymentConfiguration(env);
+  if (config.price === null) throw new Error("Precio Premium inválido.");
+  return config;
+}
+function paymentStatus(env = process.env) {
+  const config = paymentConfiguration(env);
+  return {
+    configurado: config.enabled,
+    demo: config.mode === "test",
+    modo: config.mode,
+    precioCentimos: config.price,
+    moneda: "PEN",
+    dias: config.days,
+  };
+}
+function describePremiumPayment(status) {
+  if (!status.configurado) return "Los pagos de Premium están desactivados.";
+  if (status.demo)
+    return "Mercado Pago está en modo de prueba. Las compras de prueba no activan Premium.";
+  const price = (status.precioCentimos / 100).toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `Premium cuesta S/ ${price} por ${status.dias} días. Se activa cuando Mercado Pago confirma el pago único.`;
 }
 function premiumEnd(grants = []) {
   return grants
@@ -71,11 +104,7 @@ function publicOrigin(value) {
   try {
     url = new URL(value);
   } catch {
-    throw new HttpError(
-      503,
-      "Falta configurar la dirección pública de los pagos.",
-      "PAYMENT_CONFIGURATION",
-    );
+    return null;
   }
   if (
     url.protocol !== "https:" ||
@@ -84,11 +113,7 @@ function publicOrigin(value) {
     url.search ||
     url.hash
   )
-    throw new HttpError(
-      503,
-      "Configura direcciones HTTPS públicas para los pagos.",
-      "PAYMENT_CONFIGURATION",
-    );
+    return null;
   return url.origin;
 }
 function checkoutUrl(value) {
@@ -161,12 +186,17 @@ function createPaymentService({
   }
   async function checkout(user, key) {
     const config = settings(env);
+    if ((!config.app || !config.api) && env.PAYMENTS_ENABLED === "true")
+      throw new HttpError(
+        503,
+        "Falta configurar las direcciones HTTPS públicas para los pagos.",
+        "PAYMENT_CONFIGURATION",
+      );
     if (!config.enabled)
       throw new HttpError(503, "Los pagos todavía no están habilitados.");
     if (!/^[a-fA-F0-9-]{36}$/.test(key || ""))
       throw new HttpError(400, "Identificador de compra inválido.");
-    const app = publicOrigin(env.PUBLIC_APP_URL),
-      api = publicOrigin(env.PUBLIC_API_URL);
+    const { app, api } = config;
     if (now() >= sellerUntil || sellerMode !== config.mode) {
       const seller = await provider("/users/me");
       const isTest =
@@ -526,6 +556,8 @@ function createPaymentService({
 }
 module.exports = {
   settings,
+  paymentStatus,
+  describePremiumPayment,
   premiumEnd,
   withPaidPremium,
   verifyPaymentWebhook,

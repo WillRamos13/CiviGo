@@ -15,6 +15,7 @@ interface ManagedUser {
   telefono: string;
   correoVerificado: boolean;
   premium: boolean;
+  premiumHasta?: string | null;
   rol: string;
   tipoAgente: string | null;
   distrito: string | null;
@@ -425,9 +426,8 @@ export default function UsersPanel() {
                         <span className="badge">
                           {number(user.monedas)} monedas
                         </span>
-                        {user.premium && (
-                          <span className="badge">Premium demo</span>
-                        )}
+                        {user.premiumHasta && <span className="badge">Premium de pago</span>}
+                        {user.premium && <span className="badge">Premium manual</span>}
                         {user.bloqueado && (
                           <span className="badge bg-red-100 text-red-900">
                             Bloqueado
@@ -484,4 +484,3 @@ export default function UsersPanel() {
     </>
   );
 }
-

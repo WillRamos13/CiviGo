@@ -5,7 +5,7 @@ const connection = process.env.TEST_DATABASE_URL;
 test(
   "private contact inbox requires verified ownership to send and an administrator to read or attend",
   { skip: !connection },
-  async () => {
+  async (t) => {
     assert.ok(
       ["127.0.0.1", "localhost"].includes(new URL(connection).hostname),
     );
@@ -104,6 +104,31 @@ test(
           .estado,
         "ATENDIDO",
       );
+      const providers = require("../src/lib/providers");
+      let acceptEmail = false;
+      const mockMail = t.mock.method(providers, "sendEmail", async () => acceptEmail);
+      const replyPath = "/admin/contact/respuesta";
+      const reply = { clave: entry.clave, respuesta: "Ya revisamos tu consulta y tienes respuesta." };
+      assert.equal((await call(replyPath, 0, "PATCH", reply)).status, 403);
+      const answered = await call(replyPath, 1, "PATCH", reply);
+      assert.equal(answered.status, 200);
+      assert.equal(answered.data.avisoCorreo, "PENDIENTE");
+      const own = await call("/contact/mine?page=1", 0);
+      assert.equal(own.data.items[0].respuesta, reply.respuesta);
+      assert.equal(own.data.items[0].correo, undefined);
+      assert.equal(own.data.items[0].atendidoPor, undefined);
+      assert.equal((await call("/contact/mine?page=1", 2)).data.total, 0);
+      assert.equal((await call("/contact/mine", null)).status, 401);
+      assert.equal((await call(replyPath, 1, "PATCH", { ...reply, respuesta: "Otra revisión" })).status, 409);
+      acceptEmail = true;
+      const retry = { clave: entry.clave, reintentarCorreo: true };
+      assert.equal((await call(replyPath, 1, "PATCH", retry)).data.avisoCorreo, "ENVIADO");
+      assert.equal((await call(replyPath, 1, "PATCH", retry)).data.avisoCorreo, "ENVIADO");
+      assert.equal(mockMail.mock.calls.length, 2);
+      for (const { arguments: args } of mockMail.mock.calls) {
+        assert.equal(args[0], users[0].correo);
+        assert.equal(args[3].idempotencyKey, `contact-reply-${entry.id}`);
+      }
       const parallel = await Promise.all(
         Array.from({ length: 8 }, () => call("/contact", 0, "POST", body)),
       );
@@ -129,6 +154,18 @@ test(
         5,
       );
       assert.equal((await call("/contact", 0, "POST", body)).status, 429);
+      const historicalTickets = Array.from({ length: 205 }, (_, i) => {
+        const id = randomUUID();
+        return { clave: `contact:${users[0].id}:${id}`, actualizadoEn: new Date(2015, 0, i+1),
+          valor: { ...body, id, usuarioId: users[0].id, estado: "PENDIENTE", creadoEn: "2015-01-01T00:00:00.000Z" } };
+      });
+      await db.appConfig.createMany({ data: historicalTickets });
+      const oldest = await call("/admin/contact?page=1&limit=20&estado=PENDIENTE", 1);
+      assert.equal(oldest.data.items[0].clave, historicalTickets[0].clave);
+      const last = await call("/contact/mine?page=11&limit=20&estado=PENDIENTE", 0);
+      assert.equal(last.data.total, 209);
+      assert.equal(last.data.items.length, 9);
+      assert.equal((await call("/admin/contact?page=1&estado=DESCONOCIDO", 1)).status, 400);
     } finally {
       if (server) await new Promise((resolve) => server.close(resolve));
       await db.appConfig.deleteMany({

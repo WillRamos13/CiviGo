@@ -36,6 +36,7 @@ const { processLifecycle } = require("../lib/lifecycle");
 const { hashPassword } = require("../lib/password");
 const { pagination, searchText, pageResult } = require("../lib/pagination");
 const { assertManagedUserUnchanged } = require("../lib/managed-user-state");
+const { premiumEnd } = require("../lib/payments");
 const {
   reviewReport,
   refreshVerificationEffects,
@@ -561,9 +562,24 @@ router.get(
       orderBy: [{ fechaCreacion: "desc" }, { id: "desc" }],
       ...paging.args,
     });
+    const paymentKeys = rows.map(({ id }) => `premium:paid:${id}`);
+    const grants = await prisma.appConfig.findMany({
+      where: { clave: { in: paymentKeys } },
+      select: { clave: true, valor: true },
+    });
+    const paidUntil = new Map(
+      grants.map(({ clave, valor }) => [clave, premiumEnd(valor?.periodos || [])]),
+    );
+    const now = Date.now();
     res.json(
       pageResult(
-        rows.map(ownUser),
+        rows.map((user, index) => {
+          const end = paidUntil.get(paymentKeys[index]);
+          return ownUser({
+            ...user,
+            premiumHasta: end > now ? new Date(end).toISOString() : null,
+          });
+        }),
         paging.paged ? await prisma.user.count({ where }) : rows.length,
         paging,
       ),

@@ -1,9 +1,11 @@
 const { services } = require("./providers");
 const { imageWebStatus } = require("./image-web-check");
+const { paymentStatus, describePremiumPayment } = require("./payments");
 
 // Configuration inspection only: no paid requests, messages or bucket mutations.
 function integrationChecklist(env = process.env, state = services()) {
   const imageWeb = imageWebStatus(env);
+  const payments = paymentStatus(env);
   const missing = (names) =>
     names.filter((name) => !String(env[name] || "").trim());
   return {
@@ -100,12 +102,7 @@ function integrationChecklist(env = process.env, state = services()) {
       {
         id: "pagos",
         nombre: "Mercado Pago · Premium",
-        configurado:
-          env.PAYMENTS_ENABLED === "true" &&
-          !!env.MERCADOPAGO_ACCESS_TOKEN &&
-          !!env.MERCADOPAGO_WEBHOOK_SECRET &&
-          !!env.PUBLIC_APP_URL &&
-          !!env.PUBLIC_API_URL,
+        configurado: payments.configurado,
         variablesPendientes: [
           ...missing([
             "MERCADOPAGO_ACCESS_TOKEN",
@@ -143,10 +140,7 @@ function integrationChecklist(env = process.env, state = services()) {
     },
     navegacion:
       "Más segura, más rápida y equilibrada sobre OpenStreetMap. TomTom aporta tráfico y avisos temporales sin sumar riesgo histórico. El GPS y la voz funcionan mientras la página está abierta.",
-    pagos:
-      env.PAYMENTS_MODE === "production"
-        ? "Mercado Pago configurado en producción. Sólo una confirmación comprobada del proveedor concede Premium."
-        : "Mercado Pago en prueba: sin beneficios Premium reales. Los canjes de demostración no entregan tarjetas reales.",
+    pagos: describePremiumPayment(payments),
   };
 }
 

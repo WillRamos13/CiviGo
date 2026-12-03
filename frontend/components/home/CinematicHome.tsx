@@ -4,18 +4,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, Box, ChevronDown, Compass,
-  Flag, Gift, Map, MapPin, Play, Route, Users,
+  ArrowDown, ArrowRight, ArrowUpRight, Bike, Car, ChevronDown,
+  Flag, Footprints, Gift, Map, MapPin, Play, Route, Users,
 } from 'lucide-react';
 import HomeVideo from '@/components/HomeVideo';
-import { CITY_LANDMARKS } from '@/lib/city-scene';
-import CinematicCity from './CinematicCity';
 import styles from './CinematicHome.module.css';
 
 const shortcuts = [
-  { href: '#recorridos', title: 'Preparar una ruta', hint: 'A pie, en bicicleta o en auto', icon: Route },
-  { href: '/reportar', title: 'Reportar un incidente', hint: 'Comparte qué pasó y dónde', icon: Flag },
-  { href: '/ranking', title: 'Ver la comunidad', hint: 'Conoce los aportes de Ica', icon: Users },
+  { href: '/mapa', title: 'Explora el mapa', hint: 'Consulta incidentes de Ica y filtra por tipo y año.', icon: Map },
+  { href: '#recorridos', title: 'Prepara tu ruta', hint: 'Compara tiempos, distancias y riesgo registrado.', icon: Route },
+  { href: '/ranking', title: 'Conoce la comunidad', hint: 'Mira los aportes de quienes reportan en tu ciudad.', icon: Users },
 ];
 
 function DeferredFilm() {
@@ -29,7 +27,7 @@ function DeferredFilm() {
         setReady(true);
         observer.disconnect();
       }
-    }, { rootMargin: '120px' });
+    });
     observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
@@ -46,47 +44,30 @@ function DeferredFilm() {
   );
 }
 
-function RoutePicker() {
-  return (
-    <form action="/mapa" method="get" className={styles.routePicker}>
-      <label htmlFor="home-destination">Destino en Ica</label>
-      <div className={styles.selectField}>
-        <MapPin size={19} aria-hidden />
-        <select id="home-destination" name="lugar" defaultValue="plaza">
-          {CITY_LANDMARKS.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
-        </select>
-        <ChevronDown size={17} aria-hidden />
-      </div>
-      <input type="hidden" name="recorrido" value="1" />
-      <button className={styles.primary} type="submit">Preparar recorrido <ArrowRight size={17} aria-hidden /></button>
-    </form>
-  );
-}
-
 export default function CinematicHome() {
   return (
     <div className={styles.landing}>
       <section id="inicio" className={styles.hero} aria-labelledby="home-title">
-        <div className={styles.heroPhoto}>
-          <Image src="/home/ica-huacachina.webp" alt="La laguna de Huacachina entre las dunas de Ica" fill sizes="(max-width: 850px) 100vw, 68vw" preload unoptimized />
-        </div>
         <div className={styles.heroCopy}>
-          <span className={styles.locality}><MapPin size={16} aria-hidden /> Provincia de Ica, Perú</span>
-          <h1 id="home-title">Ica, antes<br /><em>de salir.</em></h1>
-          <p>Consulta los reportes de tu zona y compara caminos para llegar a tu destino.</p>
+          <span className={styles.locality}><MapPin size={16} aria-hidden /> Provincia de Ica</span>
+          <h1 id="home-title">Muévete por Ica <em>con más información.</em></h1>
+          <p>Revisa lo que pasa cerca, elige tu recorrido y comparte los incidentes que encuentres en el camino.</p>
           <div className={styles.heroActions}>
             <Link className={styles.primary} href="/mapa" data-home-action="hero_map"><Map size={18} aria-hidden /> Explorar el mapa</Link>
-            <a className={styles.heroLink} href="#nuestra-ciudad"><Box size={17} aria-hidden /> Ver Ica en 3D</a>
+            <Link className={styles.heroLink} href="/reportar" data-home-action="feature_3"><Flag size={17} aria-hidden /> Reportar incidente</Link>
           </div>
         </div>
-        <a className={styles.photoLocation} href="/mapa?lugar=huacachina">
-          <MapPin size={16} aria-hidden /> Laguna de Huacachina <ArrowUpRight size={14} aria-hidden />
-        </a>
+        <div className={styles.heroPhoto}>
+          <Image src="/home/ica-huacachina.webp" alt="La laguna de Huacachina entre las dunas de Ica" fill sizes="(max-width: 850px) 100vw, 45vw" preload unoptimized />
+          <Link className={styles.photoLocation} href="/mapa?lugar=huacachina">
+            <MapPin size={16} aria-hidden /> Laguna de Huacachina <ArrowUpRight size={14} aria-hidden />
+          </Link>
+        </div>
       </section>
 
       <nav id="experiencia" className={styles.shortcuts} aria-label="Acciones de CiviGo">
-        {shortcuts.map(({ href, title, hint, icon: Icon }) => (
-          <Link href={href} key={href}>
+        {shortcuts.map(({ href, title, hint, icon: Icon }, index) => (
+          <Link href={href} key={href} data-home-action={`feature_${index}`}>
             <span className={styles.iconTile}><Icon size={22} strokeWidth={1.7} aria-hidden /></span>
             <span><strong>{title}</strong><small>{hint}</small></span>
             <ArrowUpRight size={16} aria-hidden />
@@ -94,24 +75,17 @@ export default function CinematicHome() {
         ))}
       </nav>
 
-      <section id="nuestra-ciudad" className={styles.atlas} aria-labelledby="atlas-title">
-        <header className={styles.sectionHeading}>
-          <div>
-            <span className={styles.kicker}><Compass size={16} aria-hidden /> Atlas de Ica</span>
-            <h2 id="atlas-title">La ciudad <em>en 3D.</em></h2>
-          </div>
-          <p>Elige un lugar para girar su maqueta, acercarte a sus detalles o encontrarlo en el mapa.</p>
-        </header>
-        <CinematicCity />
-      </section>
-
       <section id="recorridos" className={styles.routes} aria-labelledby="routes-title">
         <div className={styles.routesCopy}>
-          <Route size={27} strokeWidth={1.5} aria-hidden />
           <h2 id="routes-title">¿A dónde vamos?</h2>
-          <p>Elige un destino y abre el planificador. Con tu cuenta puedes comparar distancia, tiempo y riesgo registrado a pie, en bicicleta o en auto.</p>
+          <p>Abre el asistente del mapa y busca tu destino. Inicia sesión para consultar alternativas de recorrido.</p>
+          <Link href="/mapa" className={styles.primary}>Abrir el mapa <ArrowRight size={17} aria-hidden /></Link>
         </div>
-        <RoutePicker />
+        <div className={styles.modes}>
+          <span><Footprints size={27} aria-hidden />A pie</span>
+          <span><Bike size={27} aria-hidden />Bicicleta</span>
+          <span><Car size={27} aria-hidden />Auto</span>
+        </div>
       </section>
 
       <section className={styles.film} aria-label="Conoce CiviGo">

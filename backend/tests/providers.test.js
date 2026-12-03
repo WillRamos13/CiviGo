@@ -19,6 +19,13 @@ const keys = [
   "FIREBASE_PROJECT_ID",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "MERCADOPAGO_ACCESS_TOKEN",
+  "MERCADOPAGO_WEBHOOK_SECRET",
+  "PAYMENTS_ENABLED",
+  "PAYMENTS_MODE",
+  "PREMIUM_PRICE_PEN_CENTS",
+  "PUBLIC_APP_URL",
+  "PUBLIC_API_URL",
 ];
 async function isolated(work) {
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
@@ -61,6 +68,35 @@ test("Los proveedores ausentes declaran su estado y no inventan envíos ni evalu
     );
     assert.equal(providers.requestPhone, undefined);
     assert.equal(providers.checkPhone, undefined);
+  }));
+
+test("el estado público y el diagnóstico reflejan el checkout sin publicar credenciales", () =>
+  isolated(async () => {
+    const { createPaymentService } = require("../src/lib/payments");
+    const { integrationChecklist } = require("../src/lib/integrations");
+    const service = createPaymentService({ db: {} });
+    Object.assign(process.env, {
+      PAYMENTS_ENABLED: "true", PAYMENTS_MODE: "production",
+      MERCADOPAGO_ACCESS_TOKEN: "fixture-seller", MERCADOPAGO_WEBHOOK_SECRET: "fixture-signing",
+      PUBLIC_APP_URL: "https://web.example.invalid", PUBLIC_API_URL: "https://api.example.invalid",
+    });
+    function check(available) {
+      const status = providers.services().pagos;
+      assert.equal(status.configurado, available);
+      assert.equal(service.catalog().habilitado, available);
+      const admin = integrationChecklist();
+      assert.equal(admin.proveedores.find((provider) => provider.id === "pagos").configurado, available);
+      assert.doesNotMatch(JSON.stringify([status, admin]), /fixture-seller|fixture-signing/);
+      return status;
+    }
+    assert.equal(check(true).demo, false);
+    process.env.PAYMENTS_MODE = "test";
+    assert.equal(check(true).demo, true);
+    process.env.PUBLIC_APP_URL = "http://app.example.invalid";
+    check(false);
+    process.env.PREMIUM_PRICE_PEN_CENTS = "invalid";
+    assert.equal(providers.services().pagos.configurado, false);
+    assert.match(integrationChecklist().pagos, /desactivados/);
   }));
 
 test("El adaptador IA valida gravedad, tipos propuestos y respuestas dañadas", () =>

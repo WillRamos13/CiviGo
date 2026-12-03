@@ -5,6 +5,8 @@ test("desktop permits contact inbox and payment reads, but never checkout or man
   for (const [route, method] of [
     ["/admin/contact", "GET"],
     ["/admin/contact", "PATCH"],
+    ["/admin/contact/respuesta", "PATCH"],
+    ["/admin/contact?page=2&limit=20&estado=ATENDIDO", "GET"],
     ["/payments/manage", "GET"],
     ["/admin/control", "GET"],
     ["/admin/site-statistics", "GET"],
@@ -28,6 +30,8 @@ test("desktop permits contact inbox and payment reads, but never checkout or man
     ["/payments/webhook", "POST"],
     ["/payments/manage", "PATCH"],
     ["/admin/contact", "DELETE"],
+    ["/admin/contact?page=2&estado=FALSO", "GET"],
+    ["/admin/contact/respuesta", "GET"],
     ["/admin/control", "POST"],
     ["/admin/site-statistics", "PATCH"],
     ["/admin/integration-probes", "POST"],

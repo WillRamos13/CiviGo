@@ -10,19 +10,11 @@ const { frameModel, modelFramingPoints } = loadTs('lib/three-framing.ts');
 test('plaza is real bounded geometry with distinct architectural and garden features', () => {
   const model = createPlazaModel(), bounds = new THREE.Box3().setFromObject(model);
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-<<<<<<< HEAD
   assert.ok(size.x > 165 && size.x < 175);
   assert.ok(size.z > 165 && size.z < 175);
   assert.ok(size.y > 11 && size.y < 20);
   assert.ok(Math.abs(center.x) < 2 && Math.abs(center.z) < 2, 'orbit has a stable centred pivot');
   for (const name of ['Obelisco de dos agujas', 'Piletas', 'Ficus y mobiliario', 'Pérgola', 'Portales y fachadas', 'Volúmenes de la manzana']) {
-=======
-  assert.ok(size.x > 135 && size.x < 150);
-  assert.ok(size.z > 135 && size.z < 150);
-  assert.ok(size.y > 11 && size.y < 20);
-  assert.ok(Math.abs(center.x) < 2 && Math.abs(center.z) < 2, 'orbit has a stable centred pivot');
-  for (const name of ['Obelisco de dos agujas', 'Piletas', 'Ficus y mobiliario', 'Pérgola', 'Portales y fachadas']) {
->>>>>>> origin/main
     assert.ok(model.getObjectByName(name)?.children.length, name);
   }
   assert.equal(model.userData.basinCount, 7);

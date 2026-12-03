@@ -11,6 +11,7 @@ const {
 } = require("../lib/http");
 const { transaction } = require("../lib/workflows");
 const { ranking } = require("../lib/ranking");
+const { paymentStatus, describePremiumPayment } = require("../lib/payments");
 const { publicIncidentEligibility } = require("../lib/publication");
 const router = express.Router();
 router.get(
@@ -232,7 +233,7 @@ router.post(
       "Puedo explicar cómo reportar, validar incidentes, consultar rutas, reputación y Premium. ¿Sobre qué parte de CiviGo necesitas ayuda?";
     if (/report|incidente/.test(message))
       respuesta =
-        "En Reportar, selecciona una categoría y un tipo, confirma la ubicación y adjunta hasta tres archivos. Necesitas correo verificado con Google. Robo, hurto, intento de robo, amenazas y extorsión se validan con pruebas privadas y no se agrupan.";
+        "En Reportar, selecciona una categoría y un tipo, confirma la ubicación y adjunta hasta tres archivos. Necesitas correo verificado. Puedes verificar tu Gmail con Google o con un código enviado por correo. Robo, hurto, intento de robo, amenazas y extorsión se validan con pruebas privadas y no se agrupan.";
     if (/confirm|valid/.test(message))
       respuesta =
         "Los incidentes comunitarios se validan con " +
@@ -248,10 +249,10 @@ router.post(
         "Cada incidente aporta gravedad × validación × antigüedad aplicable. Se suma por tramo y sus conexiones reciben " +
         Math.round(rules.influenciaVecina * 100) +
         "%. Cero puntos es nivel 0; hasta 5 nivel 1; más de 5 hasta 10 nivel 2; luego cada cinco hasta el nivel máximo 5. La falta de reportes no garantiza ausencia de riesgo.";
-    if (/premium|moneda|premio|ranking/.test(message))
-      respuesta =
-        "El ranking utiliza los puntos del mes y puede entregar monedas acumulables. Premium es una demostración sin cobros, con favoritos adicionales y opción de ocultar publicidad. No mejora la credibilidad ni el cálculo de seguridad.";
-    if (
+    const premium = describePremiumPayment(paymentStatus());
+    if (/premium|mercado\s?pago|moneda|premio|ranking/.test(message)) {
+      respuesta = `${premium} Premium permite guardar más favoritos y ocultar publicidad. El ranking utiliza los puntos del mes y puede entregar monedas acumulables.`;
+    } else if (
       /ahora|actual|reciente|histor|antecedente|que (?:esta pasando|ocurre|hay)/.test(
         message.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
       )
@@ -269,6 +270,7 @@ router.post(
       prompt,
       {
         guia: respuesta,
+        premium,
         reglas: rules,
         incidentes: recent,
         incidentesPublicados: count,
